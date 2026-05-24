@@ -1,50 +1,110 @@
-# Welcome to your Expo app 👋
+# Weather Track
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A polished, offline-capable weather app built with Expo SDK 54, expo-router, and react-query. Targets the Google Play Store.
 
-## Get started
+## Features
 
-1. Install dependencies
+- Current conditions with condition-driven gradient backgrounds (day / night variants)
+- 24-hour hourly strip + 3-day forecast (WeatherAPI free tier max)
+- Air Quality (US EPA), UV index, wind compass, sun arc, severe weather alerts
+- Multi-location swipeable pager with persistent saved cities
+- City autocomplete search via WeatherAPI
+- Unit prefs (°C/°F, km/h / mph / m/s, mm/in, hPa/inHg)
+- Light / Dark / System theme override
+- Offline cache (react-query + AsyncStorage) with "Updated X ago" + offline pill
+- Local notifications: morning summary, rain-soon alert, severe weather alerts
+- Haptics on key interactions, Reanimated entrance + page-dot animations
+- Onboarding flow on first launch
 
-   ```bash
-   npm install
-   ```
+## Tech
 
-2. Start the app
+Expo SDK 54 · React 19.1 · React Native 0.81 · expo-router · @tanstack/react-query (+ persist) · zustand · react-native-reanimated · react-native-svg · @shopify/flash-list · dayjs · expo-location · expo-notifications · expo-linear-gradient · expo-haptics · @react-native-community/netinfo
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Setup
 
 ```bash
-npm run reset-project
+npm install
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+Create `.env` (gitignored):
 
-## Learn more
+```
+EXPO_PUBLIC_WEATHER_API_KEY=your_weatherapi_com_key
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+Sign up free at https://www.weatherapi.com/signup.aspx — 1M calls/month, commercial use OK.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+## Run
 
-## Join the community
+```bash
+npx expo start
+# press a for Android, i for iOS simulator (mac), w for web
+```
 
-Join our community of developers creating universal apps.
+## Build for Play Store
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+1. Install EAS CLI: `npm i -g eas-cli`
+2. Login: `eas login`
+3. Configure project: `eas init` (creates project ID)
+4. Update `app.json` `extra.eas.projectId` if not auto-populated
+5. Build production AAB:
+   ```bash
+   eas build -p android --profile production
+   ```
+6. First-time submit: create a Play Console app, generate a service account, save key as `play-service-account.json` (gitignored)
+7. Submit:
+   ```bash
+   eas submit -p android --latest
+   ```
+
+Internal testing track first, then promote.
+
+## Play Store checklist
+
+- [ ] App icon: `assets/images/icon.png` 1024×1024 PNG
+- [ ] Adaptive icon: foreground 1024×1024 transparent, background solid color, monochrome silhouette
+- [ ] Splash: `assets/images/splash-icon.png` 200×200 (current bg `#0B1220`)
+- [ ] Feature graphic 1024×500
+- [ ] Phone screenshots ≥2 (recommended 5–8)
+- [ ] Privacy policy URL (location data must be declared in Data Safety form)
+- [ ] Foreground location permission justification in store listing
+- [ ] Target SDK matches Play's current minimum (check yearly)
+- [ ] App content rating questionnaire
+- [ ] Bundle ID `com.weathertrack.app` matches Play Console listing
+
+## Privacy policy required disclosures
+
+- **Location data**: Used to fetch local weather. Sent only to WeatherAPI.com. Not stored remotely.
+- **No analytics, no ads, no tracking, no third-party SDKs beyond the weather data API.**
+- **Local storage**: Forecast cache, saved cities, settings — device-only, never uploaded.
+
+Host a static page or use a generator (e.g. https://app-privacy-policy-generator.firebaseapp.com/).
+
+## Project layout
+
+```
+app/                          expo-router routes
+  _layout.tsx                 providers + onboarding gate
+  onboarding.tsx              first-run flow
+  search.tsx                  city search modal
+  (tabs)/
+    _layout.tsx               tab bar
+    index.tsx                 home pager (GPS + saved cities)
+    locations.tsx             saved-cities manager
+    settings.tsx              units, theme, notifications, about
+components/
+  weather/                    all weather UI (cards, banners, pager pieces)
+  ui/                         generic ui (segmented, icons)
+constants/                    theme, gradients, units, condition mapping
+hooks/                        useForecast, useCurrentPosition, useOnlineStatus, ...
+lib/                          haptics, dayjs setup
+services/
+  api/                        WeatherAPI client + types + query keys
+  notifications/              handler + manager (schedule, dedupe)
+  storage/                    react-query AsyncStorage persister
+store/                        zustand stores (active, saved, settings, notifications, onboarding)
+```
+
+## License
+
+Private — all rights reserved.

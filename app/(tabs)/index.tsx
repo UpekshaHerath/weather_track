@@ -1,98 +1,185 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
+} from 'react-native';
+import Animated, {
+  useAnimatedScrollHandler,
+  useSharedValue,
+} from 'react-native-reanimated';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
 import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+import { GlassCard } from '@/components/weather/glass-card';
+import { LocationView } from '@/components/weather/location-view';
+import { PageDots } from '@/components/weather/page-dots';
+import { Colors, Radii, Spacing, Typography } from '@/constants/theme';
+import { useColorScheme } from '@/hooks/use-color-scheme';
+import { useCurrentPosition } from '@/hooks/use-current-position';
+import { haptics } from '@/lib/haptics';
+import { useActiveLocation } from '@/store/active-location';
+import { useSavedLocations } from '@/store/saved-locations';
+import type { WxQueryInput } from '@/services/api/types';
 
-export default function HomeScreen() {
+type Page =
+  | { key: string; kind: 'gps'; label: string; query: WxQueryInput }
+  | { key: string; kind: 'city'; label: string; query: WxQueryInput; cityId: number };
+
+const AnimatedFlatList = Animated.FlatList<Page>;
+
+export default function TodayScreen() {
+  const scheme = useColorScheme() ?? 'light';
+  const palette = Colors[scheme];
+
+  const setActive = useActiveLocation((s) => s.setActive);
+  const cities = useSavedLocations((s) => s.cities);
+  const { status, position, request } = useCurrentPosition(true);
+
+  const { width } = useWindowDimensions();
+  const [pageIndex, setPageIndex] = useState(0);
+  const scrollX = useSharedValue(0);
+
+  const pages: Page[] = useMemo(() => {
+    const out: Page[] = [];
+    if (position) {
+      out.push({
+        key: 'gps',
+        kind: 'gps',
+        label: position.label ? `${position.label} · My Location` : 'My Location',
+        query: { lat: position.lat, lon: position.lon },
+      });
+    }
+    for (const c of cities) {
+      out.push({
+        key: `city-${c.id}`,
+        kind: 'city',
+        label: c.name,
+        query: { lat: c.lat, lon: c.lon },
+        cityId: c.id,
+      });
+    }
+    return out;
+  }, [position, cities]);
+
+  useEffect(() => {
+    const safeIdx = Math.min(pageIndex, Math.max(pages.length - 1, 0));
+    const page = pages[safeIdx];
+    if (!page) return;
+    if (page.kind === 'gps') {
+      setActive({ kind: 'gps', lat: position!.lat, lon: position!.lon, label: position!.label });
+    } else {
+      const city = cities.find((c) => c.id === page.cityId);
+      if (city) setActive({ kind: 'city', ...city });
+    }
+  }, [pageIndex, pages, position, cities, setActive]);
+
+  const scrollHandler = useAnimatedScrollHandler({
+    onScroll: (e) => {
+      scrollX.value = e.contentOffset.x;
+    },
+  });
+
+  const onMomentumEnd = useCallback(
+    (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+      const idx = Math.round(e.nativeEvent.contentOffset.x / width);
+      if (idx !== pageIndex) {
+        setPageIndex(idx);
+        haptics.light();
+      }
+    },
+    [width, pageIndex]
+  );
+
+  const renderItem = useCallback(
+    ({ item }: { item: Page }) => (
+      <LocationView query={item.query} width={width} headerLabel={item.label.toUpperCase()} />
+    ),
+    [width]
+  );
+
+  if (status === 'requesting' && pages.length === 0) {
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]} edges={['top']}>
+        <View style={[styles.center, { padding: Spacing.xl }]}>
+          <ActivityIndicator color={palette.tint} />
+          <ThemedText style={[Typography.body, { marginTop: Spacing.sm }]}>
+            Detecting your location…
+          </ThemedText>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
+  if (pages.length === 0) {
+    return (
+      <SafeAreaView style={[styles.root, { backgroundColor: palette.background }]} edges={['top']}>
+        <View style={{ padding: Spacing.xl, gap: Spacing.md }}>
+          <ThemedText style={Typography.h1}>Welcome</ThemedText>
+          <GlassCard tone={scheme === 'dark' ? 'dark' : 'light'}>
+            <ThemedText style={Typography.h3}>No location yet</ThemedText>
+            <ThemedText style={[Typography.body, { color: palette.textMuted, marginTop: 6 }]}>
+              {status === 'denied'
+                ? 'Location access was denied. Add a city manually or grant permission.'
+                : 'Enable location for instant local weather, or add cities from the Locations tab.'}
+            </ThemedText>
+            {status === 'denied' && (
+              <Pressable
+                onPress={() => {
+                  haptics.light();
+                  void request();
+                }}
+                style={[styles.btn, { backgroundColor: palette.tint }]}>
+                <ThemedText style={[Typography.bodyStrong, { color: '#fff' }]}>
+                  Allow location
+                </ThemedText>
+              </Pressable>
+            )}
+          </GlassCard>
+        </View>
+      </SafeAreaView>
+    );
+  }
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
-
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+    <View style={styles.root}>
+      <AnimatedFlatList
+        data={pages}
+        keyExtractor={(p) => p.key}
+        renderItem={renderItem}
+        horizontal
+        pagingEnabled
+        showsHorizontalScrollIndicator={false}
+        onScroll={scrollHandler}
+        scrollEventThrottle={16}
+        onMomentumScrollEnd={onMomentumEnd}
+        getItemLayout={(_, idx) => ({ length: width, offset: width * idx, index: idx })}
+      />
+      <View style={styles.dotsWrap} pointerEvents="none">
+        <PageDots count={pages.length} scrollX={scrollX} pageWidth={width} color="#FFFFFF" />
+      </View>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  root: { flex: 1 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  btn: {
+    marginTop: Spacing.md,
+    paddingVertical: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    borderRadius: Radii.md,
+    alignSelf: 'flex-start',
   },
-  stepContainer: {
-    gap: 8,
-    marginBottom: 8,
-  },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
+  dotsWrap: {
     position: 'absolute',
+    bottom: Spacing.md,
+    left: 0,
+    right: 0,
   },
 });
